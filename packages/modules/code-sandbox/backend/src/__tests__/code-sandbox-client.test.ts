@@ -25,7 +25,7 @@ describe('CodeSandboxClient.runTask', () => {
 		expect(runCodeTask).toHaveBeenCalledExactlyOnceWith(
 			'sbx',
 			expect.objectContaining({
-				spec: { taskId: 't1', inlineResultMaxBytes: MAX_INLINE_RESULT_BYTES },
+				spec: { taskId: 't1', timeoutMs: 60_000, inlineResultMaxBytes: MAX_INLINE_RESULT_BYTES },
 			}),
 		);
 	});

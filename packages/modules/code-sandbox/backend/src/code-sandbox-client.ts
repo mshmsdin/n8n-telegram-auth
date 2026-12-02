@@ -11,6 +11,9 @@ import {
 import { CodeTaskOutcomeUnknownError, readTaskOutcome, type CodeTaskOutcome } from './task-outcome';
 import { MAX_INLINE_RESULT_BYTES } from './task-result';
 
+// Matches the sandbox service default maximum task timeout (1 minute).
+const DEFAULT_TASK_TIMEOUT_MS = 60_000;
+
 @Service()
 export class CodeSandboxClient {
 	private readonly client: SandboxClient;
@@ -36,7 +39,11 @@ export class CodeSandboxClient {
 		let events: AsyncIterable<CodeTaskEvent>;
 		try {
 			events = await this.client.runCodeTask(sandboxId, {
-				spec: { taskId, inlineResultMaxBytes: MAX_INLINE_RESULT_BYTES },
+				spec: {
+					taskId,
+					timeoutMs: DEFAULT_TASK_TIMEOUT_MS,
+					inlineResultMaxBytes: MAX_INLINE_RESULT_BYTES,
+				},
 				taskInput,
 				signal,
 			});
