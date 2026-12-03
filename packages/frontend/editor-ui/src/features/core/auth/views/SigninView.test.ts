@@ -186,6 +186,22 @@ describe('SigninView', () => {
 		expect(router.push).toHaveBeenCalledWith('/home/workflows');
 	});
 
+	it('allows sign-in from the website with a code delivered by Telegram', async () => {
+		settingsStore.isCloudDeployment = false;
+		settingsStore.activeModules = [];
+		usersStore.loginWithTelegramCode.mockResolvedValueOnce();
+
+		const { getByTestId } = renderComponent();
+		await userEvent.click(getByTestId('telegram-send-code-button'));
+
+		expect(usersStore.sendTelegramLoginCode).toHaveBeenCalledOnce();
+		await userEvent.type(getByTestId('telegram-login-code-input'), '483921');
+		await userEvent.click(getByTestId('telegram-login-button'));
+
+		expect(usersStore.loginWithTelegramCode).toHaveBeenCalledWith('483921');
+		expect(router.push).toHaveBeenCalledWith('/home/workflows');
+	});
+
 	it('should unsuppress notifications as soon as a login attempt is submitted', async () => {
 		await signInWithValidUser();
 
