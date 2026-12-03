@@ -2809,6 +2809,7 @@ export class InstanceAiAdapterService {
 							executionId,
 							status: 'error',
 							error: waitOutcome.message,
+							cancelled: true,
 						} satisfies ExecutionResult;
 						await pruneVerificationPins();
 						trackBuilderExecutedWorkflow(result.status, result.error);
@@ -3169,6 +3170,7 @@ export class InstanceAiAdapterService {
 							executionId,
 							status: 'error',
 							error: waitOutcome.message,
+							cancelled: true,
 						});
 					}
 
@@ -5642,7 +5644,8 @@ export async function extractExecutionOutcome(
 	const error = execution.data?.resultData?.error;
 	const redactedError = execution.data?.resultData?.redactedError;
 	// A cancel does not always record an error. Without one, the agent cannot tell why the run failed.
-	const cancelMessage = execution.status === 'canceled' ? 'Execution was cancelled' : undefined;
+	const cancelled = execution.status === 'canceled';
+	const cancelMessage = cancelled ? 'Execution was cancelled' : undefined;
 	const errorMessage = error
 		? formatExecutionError(error, includeOutputData)
 		: redactedError
@@ -5668,6 +5671,7 @@ export async function extractExecutionOutcome(
 			workflowVersionId: execution.workflowVersionId,
 			...(redaction ? { redaction } : {}),
 			error: errorMessage,
+			...(cancelled ? { cancelled } : {}),
 			startedAt: execution.startedAt?.toISOString(),
 			finishedAt: execution.stoppedAt?.toISOString(),
 		},

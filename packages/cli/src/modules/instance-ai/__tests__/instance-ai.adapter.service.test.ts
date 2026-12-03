@@ -375,7 +375,11 @@ describe('extractExecutionResult', () => {
 
 		const { result, telemetryError } = await extractExecutionOutcome(execution);
 
-		expect(result).toMatchObject({ status: 'error', error: 'Execution was cancelled' });
+		expect(result).toMatchObject({
+			status: 'error',
+			error: 'Execution was cancelled',
+			cancelled: true,
+		});
 		expect(telemetryError).toBe('Execution was cancelled');
 	});
 
@@ -392,6 +396,7 @@ describe('extractExecutionResult', () => {
 		expect(result).toMatchObject({
 			status: 'error',
 			error: expect.stringContaining('The execution was cancelled manually'),
+			cancelled: true,
 		});
 	});
 
@@ -6529,6 +6534,7 @@ describe('createExecutionAdapter run()', () => {
 		await expect(adapter.run('wf-1', undefined, { timeout: 1 })).resolves.toMatchObject({
 			status: 'error',
 			error: 'Execution timed out after 1ms and was cancelled',
+			cancelled: true,
 		});
 
 		expect(mockActiveExecutions.stopExecution).toHaveBeenCalledWith(
@@ -6568,6 +6574,7 @@ describe('createExecutionAdapter run()', () => {
 		await expect(runPromise).resolves.toMatchObject({
 			status: 'error',
 			error: 'Execution was cancelled',
+			cancelled: true,
 		});
 
 		expect(mockActiveExecutions.stopExecution).toHaveBeenCalledWith(
@@ -8370,7 +8377,11 @@ describe('createExecutionAdapter on engine v2', () => {
 
 			const result = await adapter.run('wf-1', undefined, { abortSignal: controller.signal });
 
-			expect(result).toMatchObject({ status: 'error', error: 'Execution was cancelled' });
+			expect(result).toMatchObject({
+				status: 'error',
+				error: 'Execution was cancelled',
+				cancelled: true,
+			});
 			expect(engineV2Runs.runAndWait).toHaveBeenCalledWith(
 				expect.anything(),
 				expect.objectContaining({ abortSignal: controller.signal }),
@@ -8495,6 +8506,7 @@ describe('createExecutionAdapter on engine v2', () => {
 			expect(result).toMatchObject({
 				status: 'error',
 				error: 'Execution timed out after 300ms and was cancelled',
+				cancelled: true,
 			});
 			expect(reader.findOne).toHaveBeenCalledWith(V2_ID, ['wf-1'], { includeData: false });
 			expect(dataPlane.cancelExecution).toHaveBeenCalledWith(V2_ID);
@@ -8512,7 +8524,11 @@ describe('createExecutionAdapter on engine v2', () => {
 				abortSignal: controller.signal,
 			});
 
-			expect(result).toMatchObject({ status: 'error', error: 'Execution was cancelled' });
+			expect(result).toMatchObject({
+				status: 'error',
+				error: 'Execution was cancelled',
+				cancelled: true,
+			});
 			expect(engineV2Runs.runAndWait).toHaveBeenCalledWith(
 				expect.anything(),
 				expect.objectContaining({ abortSignal: controller.signal }),
