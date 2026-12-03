@@ -17,6 +17,7 @@ describe('LeaseClaimer', () => {
 	const POLL_MS = 2000;
 	const JITTER_RATIO = 0.25;
 	const BATCH = 2;
+	const CHECK_TIMEOUT_MS = 1000;
 	const txCtx = { trx: 'transaction' } as unknown as OperationContext;
 
 	let leases: ReturnType<typeof mock<LeaseRepository>>;
@@ -51,6 +52,7 @@ describe('LeaseClaimer', () => {
 				claimPollMs: POLL_MS,
 				claimPollJitterRatio,
 				claimBatch: BATCH,
+				heldLeaseCheckTimeoutMs: CHECK_TIMEOUT_MS,
 				backoffBaseSeconds: 5,
 				backoffMaxSeconds: 300,
 			},
@@ -570,7 +572,12 @@ describe('LeaseClaimer', () => {
 
 			await beat();
 
-			expect(leases.fetchHeldKeysAndTokens).toHaveBeenCalledWith('test-kind', 'session-1', {});
+			expect(leases.fetchHeldKeysAndTokens).toHaveBeenCalledWith(
+				'test-kind',
+				'session-1',
+				CHECK_TIMEOUT_MS,
+				{},
+			);
 			expect(leaseOf('a').signal.aborted).toBe(false);
 			expect(leaseOf('b').signal.aborted).toBe(false);
 		});
@@ -622,6 +629,21 @@ describe('LeaseClaimer', () => {
 
 			expect(leaseOf('c').signal.aborted).toBe(false);
 			expect(leaseOf('a').signal.aborted).toBe(false);
+		});
+
+		it('skips a lease claimed under another session', async () => {
+			await claimHeld(['a']);
+			session.currentSessionId = 'session-2';
+			leases.hasClaimableWithoutLocking.mockResolvedValueOnce(true);
+			leases.lockAndFetchClaimable.mockResolvedValueOnce([row('b')]);
+			await vi.advanceTimersByTimeAsync(POLL_MS);
+			nowMs = 100;
+			leases.fetchHeldKeysAndTokens.mockResolvedValue([]);
+
+			await beat('session-1');
+
+			expect(leaseOf('a').signal.reason).toMatchObject({ reason: 'lost' });
+			expect(leaseOf('b').signal.aborted).toBe(false);
 		});
 
 		it('runs one check at a time', async () => {
@@ -688,6 +710,48 @@ describe('LeaseClaimer', () => {
 				expect.objectContaining({ kind: 'test-kind', sessionId: 'session-1' }),
 			);
 			expect(leaseOf('a').signal.aborted).toBe(false);
+		});
+
+		it('gives up a read that outlasts the timeout and aborts nothing', async () => {
+			await claimHeld(['a']);
+			nowMs = 100;
+			leases.fetchHeldKeysAndTokens.mockImplementationOnce(async () => await new Promise(() => {}));
+
+			await beat();
+			await vi.advanceTimersByTimeAsync(CHECK_TIMEOUT_MS);
+
+			expect(logger.warn).toHaveBeenCalledWith(
+				'Held lease check timed out',
+				expect.objectContaining({ kind: 'test-kind', sessionId: 'session-1' }),
+			);
+			expect(leaseOf('a').signal.aborted).toBe(false);
+		});
+
+		it('starts no read while an abandoned read is pending and reads again once it settles', async () => {
+			await claimHeld(['a']);
+			nowMs = 100;
+			let finishAbandoned!: (rows: Array<{ key: string; fencingToken: number }>) => void;
+			leases.fetchHeldKeysAndTokens.mockImplementationOnce(
+				async () => await new Promise((resolve) => (finishAbandoned = resolve)),
+			);
+			leases.fetchHeldKeysAndTokens.mockResolvedValue([]);
+			await beat();
+			await vi.advanceTimersByTimeAsync(CHECK_TIMEOUT_MS);
+
+			await beat();
+
+			expect(leases.fetchHeldKeysAndTokens).toHaveBeenCalledTimes(1);
+			expect(logger.debug).toHaveBeenCalledWith(
+				'Skipped held lease check while an abandoned read is pending',
+				expect.objectContaining({ kind: 'test-kind', sessionId: 'session-1' }),
+			);
+
+			finishAbandoned([{ key: 'a', fencingToken: 11 }]);
+			await vi.advanceTimersByTimeAsync(0);
+			await beat();
+
+			expect(leases.fetchHeldKeysAndTokens).toHaveBeenCalledTimes(2);
+			expect(leaseOf('a').signal.reason).toMatchObject({ reason: 'lost' });
 		});
 
 		it('starts no read for a renewal after the claimer stopped', async () => {

@@ -27,6 +27,7 @@ describe('DurableLeaseService', () => {
 		claimPollMs: 2000,
 		claimPollJitterRatio: 0.2,
 		claimBatch: 25,
+		heldLeaseCheckTimeoutMs: 4000,
 		backoffBaseSeconds: 5,
 		backoffMaxSeconds: 300,
 		syncLockSeconds: 30,
@@ -163,6 +164,16 @@ describe('DurableLeaseService', () => {
 			'N8N_LEASES_CLAIM_POLL_MS',
 		],
 		[
+			'a held lease check timeout above the shortest renewal wait',
+			{ heldLeaseCheckTimeoutMs: 4501 },
+			'N8N_LEASES_HELD_CHECK_TIMEOUT_MS',
+		],
+		[
+			'a held lease check timeout of 0',
+			{ heldLeaseCheckTimeoutMs: 0 },
+			'N8N_LEASES_HELD_CHECK_TIMEOUT_MS',
+		],
+		[
 			'a backoff base above the backoff maximum',
 			{ backoffBaseSeconds: 301, backoffMaxSeconds: 300 },
 			'N8N_LEASES_BACKOFF_BASE_SECONDS',
@@ -177,6 +188,10 @@ describe('DurableLeaseService', () => {
 		[
 			'a claim poll equal to the renewal interval when neither wait varies',
 			{ claimPollMs: 5000, claimPollJitterRatio: 0, renewJitterRatio: 0 },
+		],
+		[
+			'a held lease check timeout equal to the shortest renewal wait',
+			{ heldLeaseCheckTimeoutMs: 4500 },
 		],
 		[
 			'a backoff base equal to the backoff maximum',

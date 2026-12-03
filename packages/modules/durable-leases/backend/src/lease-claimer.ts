@@ -25,6 +25,7 @@ export interface LeaseClaimerDeps {
 		| 'claimPollMs'
 		| 'claimPollJitterRatio'
 		| 'claimBatch'
+		| 'heldLeaseCheckTimeoutMs'
 		| 'backoffBaseSeconds'
 		| 'backoffMaxSeconds'
 	>;
@@ -48,6 +49,8 @@ export class LeaseClaimer implements LeaseSessionListener {
 	private checkingHeldLeases = false;
 
 	private queuedCheckSessionId: string | undefined;
+
+	private abandonedReadPending = false;
 
 	private stopped = false;
 
@@ -93,14 +96,43 @@ export class LeaseClaimer implements LeaseSessionListener {
 	}
 
 	private async checkHeldLeases(sessionId: string): Promise<void> {
-		const { kind, clock, leases, logger } = this.deps;
+		const { kind, config, clock, leases, logger } = this.deps;
+		// An abandoned read can still hold a pooled connection, so at most one may be pending.
+		if (this.abandonedReadPending) {
+			logger.debug('Skipped held lease check while an abandoned read is pending', {
+				kind,
+				sessionId,
+			});
+			return;
+		}
 		const readStartedMs = clock.monotonicMs();
-		let rows: HeldLeaseToken[];
+		const read = leases.fetchHeldKeysAndTokens(kind, sessionId, config.heldLeaseCheckTimeoutMs, {});
+		let timer: NodeJS.Timeout | undefined;
+		// The database timeout cannot end a read on a dead connection, so the check also gives up on its own.
+		const timedOut = new Promise<'timedOut'>((resolve) => {
+			timer = setTimeout(() => resolve('timedOut'), config.heldLeaseCheckTimeoutMs);
+		});
+		let rows: HeldLeaseToken[] | 'timedOut';
 		try {
-			rows = await leases.fetchHeldKeysAndTokens(kind, sessionId, {});
+			rows = await Promise.race([read, timedOut]);
 		} catch (error) {
 			// A failed read aborts nothing; the next renewal checks again.
 			logger.warn('Failed to check held leases', { kind, sessionId, error });
+			return;
+		} finally {
+			clearTimeout(timer);
+		}
+		if (rows === 'timedOut') {
+			this.abandonedReadPending = true;
+			const settle = () => {
+				this.abandonedReadPending = false;
+			};
+			void read.then(settle, settle);
+			logger.warn('Held lease check timed out', {
+				kind,
+				sessionId,
+				timeoutMs: config.heldLeaseCheckTimeoutMs,
+			});
 			return;
 		}
 		const tokensByKey = new Map(rows.map((row) => [row.key, row.fencingToken]));
