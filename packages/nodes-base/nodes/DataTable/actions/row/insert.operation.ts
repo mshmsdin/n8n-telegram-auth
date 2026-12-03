@@ -73,7 +73,7 @@ export async function executeBulk(
 		try {
 			return getAddRow(this, i);
 		} catch (error) {
-			if (error instanceof ExpressionError) {
+			if (error instanceof ExpressionError && this.continueOnFail()) {
 				throw new NodeOperationError(this.getNode(), error, {
 					message: `No rows were inserted because validation failed on input item ${i}: ${error.message}`,
 					itemIndex: i,

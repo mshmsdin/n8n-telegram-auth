@@ -193,5 +193,13 @@ describe('Data table router error handling', () => {
 			failAt('bulk', 0, typed);
 			await expect(router.call(setup('bulk', false))).rejects.toBe(typed);
 		});
+
+		it('rethrows the original expression error when not continuing on fail', async () => {
+			const expressionError = new ExpressionError('invalid value');
+			await expect(router.call(setup('bulk', false, expressionError))).rejects.toBe(
+				expressionError,
+			);
+			expect(insertRows).not.toHaveBeenCalled();
+		});
 	});
 });
