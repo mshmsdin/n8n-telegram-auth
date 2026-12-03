@@ -240,6 +240,15 @@ export const useUsersStore = defineStore(STORES.USERS, () => {
 		await setCurrentUser(user);
 	};
 
+	const sendTelegramLoginCode = async () => {
+		await usersApi.sendTelegramLoginCode(rootStore.restApiContext);
+	};
+
+	const loginWithTelegramCode = async (code: string) => {
+		const user = await usersApi.loginWithTelegramCode(rootStore.restApiContext, code);
+		await setCurrentUser(user);
+	};
+
 	const registerLoginHook = (hook: LoginHook) => {
 		loginHooks.value.push(hook);
 	};
@@ -537,6 +546,8 @@ export const useUsersStore = defineStore(STORES.USERS, () => {
 		initialize,
 		setPersonalizationAnswers,
 		loginWithCreds,
+		sendTelegramLoginCode,
+		loginWithTelegramCode,
 		logout,
 		registerLoginHook,
 		registerLogoutHook,

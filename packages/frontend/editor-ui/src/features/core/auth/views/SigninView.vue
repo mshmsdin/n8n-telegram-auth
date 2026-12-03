@@ -6,6 +6,7 @@ import AuthView from './AuthView.vue';
 import MfaView from './MfaView.vue';
 import SsoSigninCard from '../components/SsoSigninCard.vue';
 
+import { N8nButton, N8nInput, N8nInputLabel, N8nText } from '@n8n/design-system';
 import { useToast } from '@n8n/composables/useToast';
 import { useI18n } from '@n8n/i18n';
 import { useTelemetry } from '@n8n/composables/useTelemetry';
@@ -54,6 +55,9 @@ const showMfaView = ref(false);
 const emailOrLdapLoginId = ref('');
 const password = ref('');
 const reportError = ref(false);
+const telegramCode = ref('');
+const telegramCodeSent = ref(false);
+const telegramLoading = ref(false);
 
 // SSO (SAML or OIDC) is the active login method: lead with it and keep the
 // password form behind a disclosure. `?internalAuth=true` reveals the form up
@@ -222,32 +226,7 @@ const login = async (form: LoginRequestDto) => {
 			mfaCode: form.mfaCode,
 			mfaRecoveryCode: form.mfaRecoveryCode,
 		});
-		loading.value = false;
-		await settingsStore.getSettings();
-
-		toast.clearAllStickyNotifications();
-
-		if (settingsStore.isMFAEnforced && !usersStore.currentUser?.mfaAuthenticated) {
-			await router.push({ name: VIEWS.PERSONAL_SETTINGS });
-			return;
-		}
-
-		telemetry.track('User attempted to login', {
-			result: showMfaView.value ? 'mfa_success' : 'success',
-		});
-
-		if (isRedirectSafe()) {
-			const redirect = getRedirectQueryParameter();
-			if (redirect.startsWith('http')) {
-				window.location.href = redirect;
-				return;
-			}
-
-			void router.push(redirect);
-			return;
-		}
-
-		await router.push({ name: VIEWS.HOMEPAGE });
+		await completeLogin(showMfaView.value ? 'mfa_success' : 'success');
 	} catch (error) {
 		if (error.errorCode === MFA_AUTHENTICATION_REQUIRED_ERROR_CODE) {
 			showMfaView.value = true;
@@ -278,6 +257,60 @@ const login = async (form: LoginRequestDto) => {
 		}
 
 		reportError.value = true;
+	}
+};
+
+const completeLogin = async (result: string) => {
+	loading.value = false;
+	await settingsStore.getSettings();
+	toast.clearAllStickyNotifications();
+
+	if (settingsStore.isMFAEnforced && !usersStore.currentUser?.mfaAuthenticated) {
+		await router.push({ name: VIEWS.PERSONAL_SETTINGS });
+		return;
+	}
+
+	telemetry.track('User attempted to login', { result });
+
+	if (isRedirectSafe()) {
+		const redirect = getRedirectQueryParameter();
+		if (redirect.startsWith('http')) {
+			window.location.href = redirect;
+			return;
+		}
+
+		void router.push(redirect);
+		return;
+	}
+
+	await router.push({ name: VIEWS.HOMEPAGE });
+};
+
+const sendTelegramCode = async () => {
+	telegramLoading.value = true;
+	try {
+		await usersStore.sendTelegramLoginCode();
+		telegramCodeSent.value = true;
+		toast.showMessage({
+			type: 'success',
+			title: locale.baseText('auth.signin.telegram.codeSent'),
+		});
+	} catch (error) {
+		toast.showError(error, locale.baseText('auth.signin.error'));
+	} finally {
+		telegramLoading.value = false;
+	}
+};
+
+const loginWithTelegram = async () => {
+	telegramLoading.value = true;
+	try {
+		await usersStore.loginWithTelegramCode(telegramCode.value.trim());
+		await completeLogin('telegram_success');
+	} catch (error) {
+		toast.showError(error, locale.baseText('auth.signin.error'));
+	} finally {
+		telegramLoading.value = false;
 	}
 };
 
@@ -321,6 +354,41 @@ const cacheCredentials = (form: EmailOrLdapLoginIdAndPassword) => {
 				@submit="onEmailPasswordSubmitted"
 			/>
 		</template>
+		<div v-if="!showMfaView" :class="$style.telegramLogin" data-test-id="telegram-signin">
+			<N8nText size="small">{{ locale.baseText('auth.signin.telegram.or') }}</N8nText>
+			<N8nButton
+				:label="locale.baseText('auth.signin.telegram.sendCode')"
+				:loading="telegramLoading"
+				variant="outline"
+				size="large"
+				data-test-id="telegram-send-code-button"
+				@click="sendTelegramCode"
+			/>
+			<template v-if="telegramCodeSent">
+				<N8nInputLabel
+					input-name="telegram-login-code"
+					:label="locale.baseText('auth.signin.telegram.codeLabel')"
+				>
+					<N8nInput
+						id="telegram-login-code"
+						v-model="telegramCode"
+						autocomplete="one-time-code"
+						inputmode="numeric"
+						maxlength="10"
+						data-test-id="telegram-login-code-input"
+						@keydown.enter="loginWithTelegram"
+					/>
+				</N8nInputLabel>
+				<N8nButton
+					:label="locale.baseText('auth.signin.telegram.enterCode')"
+					:loading="telegramLoading"
+					:disabled="telegramCode.trim().length < 4"
+					size="large"
+					data-test-id="telegram-login-button"
+					@click="loginWithTelegram"
+				/>
+			</template>
+		</div>
 		<MfaView
 			v-if="showMfaView"
 			:report-error="reportError"
@@ -330,3 +398,13 @@ const cacheCredentials = (form: EmailOrLdapLoginIdAndPassword) => {
 		/>
 	</div>
 </template>
+
+<style lang="scss" module>
+.telegramLogin {
+	display: flex;
+	flex-direction: column;
+	gap: var(--spacing--sm);
+	width: 352px;
+	margin: 0 auto var(--spacing--xl);
+}
+</style>

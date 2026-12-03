@@ -102,6 +102,17 @@ export async function login(
 	return await makeRestApiRequest(context, 'POST', '/login', params);
 }
 
+export async function sendTelegramLoginCode(context: IRestApiContext): Promise<void> {
+	await makeRestApiRequest(context, 'POST', '/telegram/send-code');
+}
+
+export async function loginWithTelegramCode(
+	context: IRestApiContext,
+	code: string,
+): Promise<CurrentUserResponse> {
+	return await makeRestApiRequest(context, 'POST', '/telegram/login', { code });
+}
+
 export async function logout(context: IRestApiContext): Promise<void> {
 	await makeRestApiRequest(context, 'POST', '/logout');
 }

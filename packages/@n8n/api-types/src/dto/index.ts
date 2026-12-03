@@ -87,6 +87,7 @@ export {
 } from './audit/audit-public.dto';
 
 export { LoginRequestDto } from './auth/login-request.dto';
+export { TelegramLoginCodeDto } from './auth/telegram-login-code.dto';
 export { ResolveSignupTokenQueryDto } from './auth/resolve-signup-token-query.dto';
 export { EmbedLoginQueryDto } from './auth/embed-login-query.dto';
 export { EmbedLoginBodyDto } from './auth/embed-login-body.dto';

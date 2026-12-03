@@ -1,6 +1,7 @@
 import {
 	LoginRequestDto,
 	ResolveSignupTokenQueryDto,
+	TelegramLoginCodeDto,
 	SSO_LOGIN_REQUIRED_ERROR_CODE,
 } from '@n8n/api-types';
 import { Logger } from '@n8n/backend-common';
@@ -111,6 +112,71 @@ export class AuthController {
 			posthog: this.postHog,
 			withScopes: true,
 			mfaAuthenticated: person.mfaEnabled,
+		});
+	}
+
+	@Post('/telegram/send-code', {
+		skipAuth: true,
+		ipRateLimit: { limit: 3, windowMs: 5 * Time.minutes.toMilliseconds },
+	})
+	async sendTelegramLoginCode(): Promise<{ success: true }> {
+		const response = await fetch('https://my.mshmsdin.com/ai-channels/api/admin/send-code', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: '{}',
+			signal: AbortSignal.timeout(10_000),
+			redirect: 'manual',
+		});
+
+		if (!response.ok) {
+			throw new AuthError('Could not send a Telegram login code. Try again later.');
+		}
+
+		return { success: true };
+	}
+
+	@Post('/telegram/login', {
+		skipAuth: true,
+		ipRateLimit: { limit: 5, windowMs: Time.minutes.toMilliseconds },
+	})
+	async loginWithTelegramCode(
+		req: AuthlessRequest,
+		res: Response,
+		@Body payload: TelegramLoginCodeDto,
+	): Promise<PublicUser> {
+		const response = await fetch('https://my.mshmsdin.com/ai-channels/api/admin/login', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ code: payload.code }),
+			signal: AbortSignal.timeout(10_000),
+			redirect: 'manual',
+		});
+
+		if (!response.ok) {
+			throw new AuthError('Telegram login code is invalid or expired. Request a new code.');
+		}
+
+		const ownerRecord = await this.userRepository.findOne({
+			where: { role: { slug: GLOBAL_OWNER_ROLE.slug } },
+		});
+		const owner = ownerRecord ? await this.personRepository.findByIdWithRole(ownerRecord.id) : null;
+
+		if (!owner) {
+			throw new AuthError('Set up the n8n owner account before using Telegram sign-in.');
+		}
+
+		if (owner.mfaEnabled) {
+			throw new AuthError(
+				'Use the standard sign-in because multi-factor authentication is enabled.',
+			);
+		}
+
+		this.authService.issueCookie(res, owner, false, req.browserId);
+
+		return await this.userService.toPublic(owner, {
+			posthog: this.postHog,
+			withScopes: true,
+			mfaAuthenticated: false,
 		});
 	}
 

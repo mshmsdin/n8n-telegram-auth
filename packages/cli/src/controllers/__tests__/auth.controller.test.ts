@@ -1,5 +1,9 @@
 import type { LoginRequestDto } from '@n8n/api-types';
-import { ResolveSignupTokenQueryDto, SSO_LOGIN_REQUIRED_ERROR_CODE } from '@n8n/api-types';
+import {
+	ResolveSignupTokenQueryDto,
+	SSO_LOGIN_REQUIRED_ERROR_CODE,
+	TelegramLoginCodeDto,
+} from '@n8n/api-types';
 import { Logger } from '@n8n/backend-common';
 import { EventService, PostHogClient } from '@n8n/backend-services';
 import { mockInstance } from '@n8n/backend-test-utils';
@@ -46,6 +50,8 @@ describe('AuthController', () => {
 	const emailAuthHandler = mock<EmailAuthHandler>();
 	const controller = Container.get(AuthController);
 	const userService = vi.mocked(Container.get(UserService));
+	const userRepository = vi.mocked(Container.get(UserRepository));
+	const personRepository = vi.mocked(Container.get(PersonRepository));
 	const authService = Container.get(AuthService);
 	const eventsService = Container.get(EventService);
 	const postHog = Container.get(PostHogClient);
@@ -228,6 +234,50 @@ describe('AuthController', () => {
 				body.password,
 			);
 			expect(authService.issueCookie).toHaveBeenCalledWith(res, member, false, '1');
+		});
+	});
+
+	describe('Telegram login', () => {
+		beforeEach(() => {
+			vi.resetAllMocks();
+		});
+
+		afterEach(() => {
+			vi.unstubAllGlobals();
+		});
+
+		it('issues the n8n owner session only after the Telegram code is accepted', async () => {
+			const owner = mock<Person>({
+				id: 'owner-id',
+				role: { slug: 'global:owner' },
+				mfaEnabled: false,
+			});
+			vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 200 })));
+			userRepository.findOne.mockResolvedValue(mock<User>({ id: owner.id }));
+			personRepository.findByIdWithRole.mockResolvedValue(owner);
+			userService.toPublic.mockResolvedValue({ id: owner.id } as never);
+
+			const req = mock<AuthlessRequest>({ browserId: 'browser-1' });
+			const res = mock<Response>();
+			const payload = new TelegramLoginCodeDto({ code: '123456' });
+			const result = await controller.loginWithTelegramCode(req, res, payload);
+
+			expect(fetch).toHaveBeenCalledWith(
+				'https://my.mshmsdin.com/ai-channels/api/admin/login',
+				expect.objectContaining({ body: JSON.stringify({ code: '123456' }) }),
+			);
+			expect(authService.issueCookie).toHaveBeenCalledWith(res, owner, false, 'browser-1');
+			expect(result).toEqual({ id: owner.id });
+		});
+
+		it('does not issue a session when the Telegram code is rejected', async () => {
+			vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
+			const payload = new TelegramLoginCodeDto({ code: '123456' });
+
+			await expect(
+				controller.loginWithTelegramCode(mock<AuthlessRequest>(), mock<Response>(), payload),
+			).rejects.toThrow('Telegram login code is invalid or expired');
+			expect(authService.issueCookie).not.toHaveBeenCalled();
 		});
 	});
 
