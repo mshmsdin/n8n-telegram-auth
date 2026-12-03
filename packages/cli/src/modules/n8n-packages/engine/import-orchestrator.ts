@@ -9,7 +9,7 @@ import type { AgentImporter } from '../entities/agent/agent-importer';
 import {
 	credentialConflicts,
 	forbiddenCredentialUpdates,
-	plannedCredentialSaves,
+	plannedCredentialUpdates,
 } from '../entities/credential/credential-conflict-policy';
 import {
 	requiredAgentScopes,
@@ -381,7 +381,7 @@ export class ImportOrchestrator {
 			}
 			issues.push(
 				...(await this.credentialSavePolicyGate.refusedUpdates(
-					plannedCredentialSaves(credentialRequest.conflictPolicy, credentialPlans),
+					plannedCredentialUpdates(credentialRequest.conflictPolicy, credentialPlans),
 					contentImportTransport(importSource),
 					{ kind: 'user', user: context.user },
 					mode,
@@ -646,8 +646,6 @@ export class ImportOrchestrator {
 			credentialPlan,
 		);
 
-		const selectedUpdated = await this.credentialImporter.applySelected(context, credentialPlan);
-
 		// After the workflow writes: a failed write then leaves the existing folders as they were.
 		// Before the removals, which plan with the folders in their new places.
 		await this.folderImporter.applyUpdates(folderContext, folderPlan);
@@ -670,15 +668,14 @@ export class ImportOrchestrator {
 			removedFolders,
 			folderSummaries: toFolderSummaries(folderPlan),
 			bindings,
-			// A selected credential keeps its id, so it binds to itself. The counts and the telemetry
-			// read it as updated.
+			// A selected credential keeps its id, so bind any updated credential that no workflow matched to itself.
 			credentialResult: {
 				...credentialBindResult,
 				bindings: new Map([
+					...credentialsUpdated.map((id): [string, string] => [id, id]),
 					...credentialBindResult.bindings,
-					...selectedUpdated.map((id): [string, string] => [id, id]),
 				]),
-				updated: [...credentialsUpdated, ...selectedUpdated],
+				updated: credentialsUpdated,
 			},
 			dataTablePlan,
 			variablePlan,

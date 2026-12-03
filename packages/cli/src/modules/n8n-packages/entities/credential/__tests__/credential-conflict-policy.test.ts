@@ -8,7 +8,6 @@ import {
 	differingCredentials,
 	forbiddenCredentialUpdates,
 	isUpdateCandidate,
-	plannedCredentialSaves,
 	plannedCredentialUpdates,
 	resolveCredentialConflictPolicy,
 	type UpdatableCredential,
@@ -375,31 +374,6 @@ describe('forbiddenCredentialUpdates', () => {
 	});
 });
 
-describe('plannedCredentialSaves', () => {
-	const none = { missing: [], updates: [], ownedElsewhere: [], unchanged: [] };
-	const selected = candidate({ sourceId: 'selected-1', usedBy: [] });
-
-	it('keeps an overwrite update and a selected update of one destination in one group', () => {
-		const saves = plannedCredentialSaves('overwrite', [
-			{ updates: [candidate()], selected: none },
-			{ updates: [], selected: { ...none, updates: [selected] } },
-		]);
-
-		expect(saves).toEqual(new Map([['target-1', [candidate(), selected]]]));
-	});
-
-	it.each(['fail', 'keep-existing'] as const)(
-		'saves only the selected updates under %s',
-		(policy) => {
-			const saves = plannedCredentialSaves(policy, [
-				{ updates: [candidate()], selected: { ...none, updates: [selected] } },
-			]);
-
-			expect(saves).toEqual(new Map([['target-1', [selected]]]));
-		},
-	);
-});
-
 describe('plannedCredentialUpdates', () => {
 	const plans = [
 		{ updates: [candidate(), candidate({ targetId: 'target-2' })] },
@@ -429,6 +403,30 @@ describe('plannedCredentialUpdates', () => {
 	it.each(['keep-existing', 'fail'] as const)('plans no update under %s', (policy) => {
 		expect(plannedCredentialUpdates(policy, plans)).toEqual(new Map());
 	});
+
+	it('keeps an overwrite update and a selected update of one destination in one group', () => {
+		const none = { missing: [], updates: [], unchanged: [] };
+		const selected = candidate({ sourceId: 'selected-1', usedBy: [] });
+
+		const saves = plannedCredentialUpdates('overwrite', [
+			{ updates: [candidate()], selected: none },
+			{ updates: [], selected: { ...none, updates: [selected] } },
+		]);
+
+		expect(saves).toEqual(new Map([['target-1', [candidate(), selected]]]));
+	});
+
+	it.each(['fail', 'keep-existing'] as const)(
+		'saves only the selected updates under %s',
+		(policy) => {
+			const selected = candidate({ sourceId: 'selected-1', usedBy: [] });
+			const saves = plannedCredentialUpdates(policy, [
+				{ updates: [candidate()], selected: { missing: [], updates: [selected], unchanged: [] } },
+			]);
+
+			expect(saves).toEqual(new Map([['target-1', [selected]]]));
+		},
+	);
 
 	describe('description', () => {
 		const stored = { name: 'Same', data: {}, description: 'Old' };

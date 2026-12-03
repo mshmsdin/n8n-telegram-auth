@@ -173,7 +173,12 @@ export class ProjectPackageImporter {
 		)
 			? await this.packageParser.getCredentials(reader)
 			: undefined;
-		const selectedCredentials = await this.readSelectedCredentials(reader, manifest, selection);
+		const selectedCredentials = await this.readSelectedCredentials(
+			reader,
+			manifest,
+			selection,
+			packageCredentials,
+		);
 		// Read once: Agents in any project can reference an instance skill.
 		const packageSkills = manifest.skills?.length ? await this.packageParser.getSkills(reader) : [];
 		// Projects match by id, so a package project id is also its destination project id.
@@ -540,6 +545,7 @@ export class ProjectPackageImporter {
 		reader: PackageReader,
 		manifest: PackageManifest,
 		selection: ImportSelection | undefined,
+		packageCredentials: Map<string, SerializedCredential> | undefined,
 	): Promise<SerializedCredential[]> {
 		const ids = new Set(selection?.selectedCredentialIds);
 		if (ids.size === 0) return [];
@@ -560,7 +566,11 @@ export class ProjectPackageImporter {
 				`The following credentials are not selectable in this project: ${notSelectable.join(', ')}`,
 			);
 		}
-		return [...(await this.packageParser.getCredentials(reader, ids)).values()];
+		const loaded = packageCredentials ?? (await this.packageParser.getCredentials(reader, ids));
+		return [...ids].flatMap((id) => {
+			const credential = loaded.get(id);
+			return credential ? [credential] : [];
+		});
 	}
 
 	private assertAdequatePermissions(

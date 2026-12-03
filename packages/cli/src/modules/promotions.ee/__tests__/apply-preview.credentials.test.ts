@@ -4,14 +4,17 @@ import type { SelectedCredentialPlan } from '@/modules/n8n-packages/entities/cre
 import { plannedChanges } from '../apply-preview';
 
 /** A plan with no work, except for the selected credentials. */
-function planWith(selected: SelectedCredentialPlan): PackageImportPlan {
+function planWith(
+	selected: SelectedCredentialPlan,
+	updates: SelectedCredentialPlan['updates'] = [],
+): PackageImportPlan {
 	return {
 		projectPlan: { items: [] },
 		scopes: [
 			{
 				project: { id: 'p1' },
 				plan: {
-					credentialPlan: { successes: new Map(), updates: [], failures: [], selected },
+					credentialPlan: { successes: new Map(), updates, failures: [], selected },
 					variablePlan: { matched: [] },
 					folderPlan: { items: [] },
 					tagPlan: { matched: [], creations: [], renames: [], reconciles: [] },
@@ -44,16 +47,35 @@ describe('the planned changes of selected credentials', () => {
 						usedBy: [],
 					},
 				],
-				unchanged: [{ id: 'c-same', name: 'Slack' }],
-				ownedElsewhere: [{ id: 'c-foreign', name: 'Shared key' }],
+				unchanged: ['c-same', 'c-foreign'],
 			}),
 		);
 
 		expect(Object.fromEntries(changes)).toEqual({
 			'credential:c-new': { change: 'added' },
 			'credential:c-renamed': { change: 'modified', previousName: 'Old Stripe' },
-			'credential:c-same': { change: 'unchanged', name: 'Slack' },
+			'credential:c-same': { change: 'unchanged' },
 			'credential:c-foreign': { change: 'unchanged' },
+		});
+	});
+
+	it('keeps a workflow-credential update as modified when selected marks it unchanged', () => {
+		const changes = plannedChanges(
+			planWith({ missing: [], updates: [], unchanged: ['c-used'] }, [
+				{
+					sourceId: 'c-used',
+					targetId: 'c-used',
+					targetName: 'Stripe',
+					targetType: 'stripeApi',
+					ownerProjectId: 'p1',
+					name: 'Stripe',
+					usedBy: [{ kind: 'workflow', id: 'wf-1' }],
+				},
+			]),
+		);
+
+		expect(Object.fromEntries(changes)).toEqual({
+			'credential:c-used': { change: 'modified' },
 		});
 	});
 });

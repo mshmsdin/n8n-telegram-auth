@@ -93,7 +93,7 @@ describe('CredentialImporter', () => {
 		candidates: [],
 		updates: [],
 		forbidden: [],
-		selected: { missing: [], updates: [], ownedElsewhere: [], unchanged: [] },
+		selected: { missing: [], updates: [], unchanged: [] },
 	});
 
 	const packageCredential = (
@@ -862,7 +862,7 @@ describe('CredentialImporter', () => {
 			candidates: updates,
 			updates,
 			forbidden: [],
-			selected: { missing: [], updates: [], ownedElsewhere: [], unchanged: [] },
+			selected: { missing: [], updates: [], unchanged: [] },
 		});
 
 		const stored = (overrides: Partial<CredentialsEntity> = {}) =>
@@ -1288,7 +1288,7 @@ describe('CredentialImporter', () => {
 			const plan = await importer.plan(context, request);
 
 			await importer.assertCanCreate(context, request, plan, false);
-			const written = await importer.applySelected(context, plan);
+			const written = await importer.applyUpdates(context, request, plan);
 
 			expect(written).toEqual([]);
 			expect(credentialsService.assertCanCreateInProject).not.toHaveBeenCalled();
@@ -1300,7 +1300,7 @@ describe('CredentialImporter', () => {
 
 			const { selected } = await importer.plan(context, selectedRequest());
 
-			expect(selected.unchanged).toEqual([{ id: 'cred-sel', name: 'Stripe' }]);
+			expect(selected.unchanged).toEqual(['cred-sel']);
 			expect(selected.missing).toEqual([]);
 			expect(selected.updates).toEqual([]);
 		});
@@ -1348,7 +1348,7 @@ describe('CredentialImporter', () => {
 			);
 
 			expect(selected.updates).toEqual([]);
-			expect(selected.unchanged).toEqual([{ id: 'cred-sel', name: 'Stripe' }]);
+			expect(selected.unchanged).toEqual(['cred-sel']);
 		});
 
 		it('does not apply a type that differs from the package', async () => {
@@ -1360,7 +1360,7 @@ describe('CredentialImporter', () => {
 			const { selected } = await importer.plan(context, selectedRequest());
 
 			expect(selected).toMatchObject({ updates: [], missing: [] });
-			expect(selected.unchanged).toEqual([{ id: 'cred-sel', name: 'Stripe' }]);
+			expect(selected.unchanged).toEqual(['cred-sel']);
 		});
 
 		it('looks up the destination without instance credentials, so one is missing', async () => {
@@ -1385,7 +1385,7 @@ describe('CredentialImporter', () => {
 			);
 
 			expect(selected.updates).toEqual([]);
-			expect(selected.unchanged).toEqual([{ id: 'cred-sel', name: 'Stripe' }]);
+			expect(selected.unchanged).toEqual(['cred-sel']);
 		});
 
 		it('writes name and description but no expressions for a package of another type', async () => {
@@ -1420,8 +1420,7 @@ describe('CredentialImporter', () => {
 			expect(selected).toEqual({
 				missing: [],
 				updates: [],
-				ownedElsewhere: [{ id: 'cred-sel', name: 'Old name' }],
-				unchanged: [],
+				unchanged: ['cred-sel'],
 			});
 		});
 
@@ -1480,7 +1479,7 @@ describe('CredentialImporter', () => {
 					selectedRequest({ description: 'Payments' }),
 				);
 
-				expect(selected.unchanged).toEqual([{ id: 'cred-sel', name: 'Stripe' }]);
+				expect(selected.unchanged).toEqual(['cred-sel']);
 				expect(forbidden).toEqual([]);
 			});
 		});

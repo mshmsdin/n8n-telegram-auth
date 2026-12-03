@@ -171,8 +171,6 @@ describe('workflow publication scopes', () => {
 	});
 });
 
-const noSelected = { missing: [], updates: [], ownedElsewhere: [], unchanged: [] };
-
 describe('assertCredentialUpdatesAllowed', () => {
 	const update: CredentialUpdateCandidate = {
 		sourceId: 'source-1',
@@ -186,22 +184,20 @@ describe('assertCredentialUpdatesAllowed', () => {
 
 	it('requires no scope when no plan updates a credential', () => {
 		expect(() =>
-			assertCredentialUpdatesAllowed(['workflow:import'], 'overwrite', [
-				{ updates: [], selected: noSelected },
-			]),
+			assertCredentialUpdatesAllowed(['workflow:import'], 'overwrite', [{ updates: [] }]),
 		).not.toThrow();
 	});
 
 	it('requires credential:update when a plan updates a credential under overwrite', () => {
 		expect(() =>
 			assertCredentialUpdatesAllowed(['workflow:import'], 'overwrite', [
-				{ updates: [], selected: noSelected },
-				{ updates: [update], selected: noSelected },
+				{ updates: [] },
+				{ updates: [update] },
 			]),
 		).toThrow(ForbiddenError);
 		expect(() =>
 			assertCredentialUpdatesAllowed(['workflow:import', 'credential:update'], 'overwrite', [
-				{ updates: [update], selected: noSelected },
+				{ updates: [update] },
 			]),
 		).not.toThrow();
 	});
@@ -209,7 +205,7 @@ describe('assertCredentialUpdatesAllowed', () => {
 	it.each(['fail', 'keep-existing', 'overwrite'] as const)(
 		'requires credential:update for a selected rename under %s',
 		(policy) => {
-			const plans = [{ updates: [], selected: { ...noSelected, updates: [update] } }];
+			const plans = [{ updates: [], selected: { missing: [], updates: [update], unchanged: [] } }];
 
 			expect(() => assertCredentialUpdatesAllowed(['workflow:import'], policy, plans)).toThrow(
 				ForbiddenError,
@@ -222,17 +218,13 @@ describe('assertCredentialUpdatesAllowed', () => {
 
 	it('skips the check without API key scopes', () => {
 		expect(() =>
-			assertCredentialUpdatesAllowed(undefined, 'overwrite', [
-				{ updates: [update], selected: noSelected },
-			]),
+			assertCredentialUpdatesAllowed(undefined, 'overwrite', [{ updates: [update] }]),
 		).not.toThrow();
 	});
 
 	it.each(['fail', 'keep-existing'] as const)('requires no scope under %s', (policy) => {
 		expect(() =>
-			assertCredentialUpdatesAllowed(['workflow:import'], policy, [
-				{ updates: [update], selected: noSelected },
-			]),
+			assertCredentialUpdatesAllowed(['workflow:import'], policy, [{ updates: [update] }]),
 		).not.toThrow();
 	});
 });

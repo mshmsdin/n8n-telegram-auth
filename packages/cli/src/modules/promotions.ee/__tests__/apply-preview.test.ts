@@ -128,7 +128,6 @@ function checkPackage(
 			plan: {
 				blockingIssues: [],
 				variablePlan: { matched: matched[id] ?? [] },
-				credentialPlan: { selected: { missing: [] } },
 			},
 		})),
 		issues,
@@ -154,7 +153,6 @@ describe('toPreviewCheck', () => {
 			plan: {
 				blockingIssues,
 				variablePlan: { matched: [] },
-				credentialPlan: { selected: { missing: [] } },
 			},
 		});
 		const plan = {
@@ -212,7 +210,6 @@ describe('toPreviewCheck', () => {
 					plan: {
 						blockingIssues: [missing],
 						variablePlan: { matched: [] },
-						credentialPlan: { selected: { missing: ['cred-1'] } },
 					},
 				},
 			],

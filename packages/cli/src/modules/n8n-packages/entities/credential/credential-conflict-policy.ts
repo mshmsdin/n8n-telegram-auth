@@ -194,33 +194,21 @@ export function credentialConflicts(
 }
 
 /**
- * The destination credentials that the import writes, each with the package credentials that
- * resolve to it. Only `overwrite` writes. Divergence blocks the import, so all entries of one
- * destination write the same payload.
+ * Every destination credential that the import saves: the planned updates under `overwrite`,
+ * plus any selected credential updates under any policy. One destination keeps one group, so
+ * checks and writes see every source credential and consumer that reaches it.
  */
 export function plannedCredentialUpdates(
 	policy: CredentialConflictPolicy,
-	plans: Array<Pick<CredentialImportPlan, 'updates'>>,
-): Map<string, CredentialUpdateCandidate[]> {
-	if (policy !== CredentialConflictPolicy.Overwrite) return new Map();
-
-	return groupByTarget(plans.flatMap(({ updates }) => updates));
-}
-
-/**
- * Every destination credential that the import saves: the planned updates of the conflict policy
- * and the selected credentials that it updates under any policy. One destination keeps one group,
- * so a check that reads the group sees every source credential and consumer that reaches it.
- */
-export function plannedCredentialSaves(
-	policy: CredentialConflictPolicy,
-	plans: Array<Pick<CredentialImportPlan, 'updates' | 'selected'>>,
+	plans: Array<
+		Pick<CredentialImportPlan, 'updates'> & Partial<Pick<CredentialImportPlan, 'selected'>>
+	>,
 ): Map<string, CredentialUpdateCandidate[]> {
 	return groupByTarget([
 		...(policy === CredentialConflictPolicy.Overwrite
 			? plans.flatMap(({ updates }) => updates)
 			: []),
-		...plans.flatMap(({ selected }) => selected.updates),
+		...plans.flatMap(({ selected }) => selected?.updates ?? []),
 	]);
 }
 

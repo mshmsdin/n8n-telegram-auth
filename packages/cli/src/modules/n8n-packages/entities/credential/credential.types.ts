@@ -115,10 +115,8 @@ export interface SelectedCredentialPlan {
 	 * description and the expression values merge into the stored values.
 	 */
 	updates: CredentialUpdateCandidate[];
-	/** Credentials that another project owns. They stay as they are. */
-	ownedElsewhere: Array<{ id: string; name: string }>;
-	/** Credentials of the project that the package does not change. */
-	unchanged: Array<{ id: string; name: string }>;
+	/** Credentials that exist on the instance and that Apply leaves as they are. */
+	unchanged: string[];
 }
 
 export interface CredentialImportPlan extends CredentialResolution {
